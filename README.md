@@ -1,3 +1,5 @@
+
+
 # CREEM for Laravel
 
 The official Laravel package for [CREEM](https://creem.io) — accept payments globally with automatic tax handling, subscription management, and license key distribution.
@@ -334,6 +336,9 @@ php artisan creem:webhook-secret
 
 # Show the current webhook secret
 php artisan creem:webhook-secret --show
+
+# Display the full, unmasked webhook secret
+php artisan creem:webhook-secret --show --plain
 
 # Force overwrite an existing secret
 php artisan creem:webhook-secret --force
