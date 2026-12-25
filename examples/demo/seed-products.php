@@ -15,12 +15,13 @@
  *   - The creem/laravel package must be installed
  */
 
+use Creem\Laravel\Facades\Creem;
+use Illuminate\Contracts\Console\Kernel;
+
 require __DIR__.'/vendor/autoload.php';
 
 $app = require_once __DIR__.'/bootstrap/app.php';
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-
-use Creem\Laravel\Facades\Creem;
+$app->make(Kernel::class)->bootstrap();
 
 $products = [
     [
@@ -73,7 +74,7 @@ foreach ($products as $product) {
         $id = $result['id'] ?? 'unknown';
         echo "OK ({$id})\n";
         $created++;
-    } catch (\Exception $e) {
+    } catch (Exception $e) {
         echo "FAILED: {$e->getMessage()}\n";
         $failed++;
     }

@@ -3,6 +3,7 @@
 namespace Creem\Laravel\Tests;
 
 use Creem\Laravel\CreemServiceProvider;
+use Creem\Laravel\Facades\Creem;
 use Orchestra\Testbench\TestCase as Orchestra;
 
 abstract class TestCase extends Orchestra
@@ -17,7 +18,7 @@ abstract class TestCase extends Orchestra
     protected function getPackageAliases($app): array
     {
         return [
-            'Creem' => \Creem\Laravel\Facades\Creem::class,
+            'Creem' => Creem::class,
         ];
     }
 

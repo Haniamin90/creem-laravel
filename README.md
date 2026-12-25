@@ -16,7 +16,7 @@ The official Laravel package for [CREEM](https://creem.io) — accept payments g
 - **Artisan commands** — `creem:webhook-secret`, `creem:list-products`
 - **Full API coverage** — Products, Checkouts, Subscriptions, Customers, Transactions, Licenses, Discounts
 - **Auto sandbox detection** — Automatically routes to sandbox API when using test keys
-- **Laravel 10, 11, 12 & 13** support with PHP 8.1+
+- **Laravel 10, 11, 12 & 13** support with PHP 8.1+ (8.3+ for Laravel 13)
 
 ## Installation
 
@@ -484,9 +484,9 @@ creem-laravel/
 
 ## Requirements
 
-- PHP 8.1+
-- Laravel 10, 11, or 12
-- Guzzle HTTP 7.0+
+- PHP 8.1+ (8.2+ for Laravel 11 and 12, 8.3+ for Laravel 13)
+- Laravel 10, 11, 12, or 13
+- Guzzle HTTP 7 (or 8 with Laravel 13)
 
 ## License
 

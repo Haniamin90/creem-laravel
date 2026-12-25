@@ -11,10 +11,11 @@ use Creem\Laravel\Events\SubscriptionActive;
 use Creem\Laravel\Events\SubscriptionCanceled;
 use Creem\Laravel\Tests\TestCase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Testing\TestResponse;
 
 class WebhookTest extends TestCase
 {
-    protected function sendWebhook(string $eventType, array $objectData = []): \Illuminate\Testing\TestResponse
+    protected function sendWebhook(string $eventType, array $objectData = []): TestResponse
     {
         $payload = json_encode([
             'eventType' => $eventType,

@@ -2,6 +2,12 @@
 
 All notable changes to `creem/laravel` will be documented in this file.
 
+## Unreleased
+
+### Added
+- Support for Laravel 13 (requires PHP 8.3+)
+- Support for Guzzle 8, which new Laravel 13 apps install by default
+
 ## 1.0.0 - 2026-02-20
 
 ### Added
