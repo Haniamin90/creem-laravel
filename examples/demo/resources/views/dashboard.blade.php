@@ -250,7 +250,7 @@
         </div>
 
         <div class="footer">
-            Built with <a href="https://github.com/Haniamin90/creem-laravel">creem/laravel</a> &middot; 73 tests &middot; 15 events &middot; 26 API methods
+            Built with <a href="https://github.com/Haniamin90/creem-laravel">creem/laravel</a> &middot; 15 events &middot; 23 API methods
         </div>
     </div>
 
@@ -332,8 +332,8 @@
             html += detailRow('Log ID', log.id, false, 'accent');
             html += '</div>';
 
-            // Extract key fields from payload
-            const keyFields = extractKeyFields(payload, type);
+            // Extract key fields from the object inside the payload
+            const keyFields = extractKeyFields(payload.object || {}, type);
             if (keyFields.length > 0) {
                 html += '<div class="detail-section">';
                 html += '<div class="detail-section-title">Key Fields</div>';
@@ -384,7 +384,7 @@
             } else if (p.subscription && typeof p.subscription === 'object' && p.subscription.id) {
                 fields.push(['Subscription', str(p.subscription.id), 'accent']);
             }
-            if (p.current_period_end) fields.push(['Period End', str(p.current_period_end), '']);
+            if (p.current_period_end_date) fields.push(['Period End', str(p.current_period_end_date), '']);
 
             // Order fields
             if (p.order && typeof p.order === 'object' && p.order.id) {
@@ -393,9 +393,10 @@
                 fields.push(['Order ID', str(p.order_id), 'accent']);
             }
 
-            // Amount
-            if (p.amount != null && typeof p.amount === 'number') fields.push(['Amount', '$' + (p.amount / 100).toFixed(2), 'green']);
-            if (p.price != null && typeof p.price === 'number' && !p.amount) fields.push(['Price', '$' + (p.price / 100).toFixed(2), 'green']);
+            // Amount: disputes, refunds, checkouts
+            const cents = p.amount ?? p.refund_amount ?? p.order?.amount_paid;
+            const currency = p.currency ?? p.refund_currency ?? p.order?.currency ?? '';
+            if (typeof cents === 'number') fields.push(['Amount', (cents / 100).toFixed(2) + ' ' + str(currency), 'green']);
 
             return fields;
         }
@@ -431,8 +432,6 @@
             // Live Billable trait data
             if (user.creem_customer_id) {
                 html += '<div class="detail-section" id="billable-customer"><div class="detail-section-title">$user->creemCustomer()</div><div class="json-block" style="opacity:0.5;">Loading...</div></div>';
-                html += '<div class="detail-section" id="billable-subs"><div class="detail-section-title">$user->creemSubscriptions()</div><div class="json-block" style="opacity:0.5;">Loading...</div></div>';
-                html += '<div class="detail-section" id="billable-txns"><div class="detail-section-title">$user->creemTransactions()</div><div class="json-block" style="opacity:0.5;">Loading...</div></div>';
                 html += '<div class="detail-section" id="billable-portal"><div class="detail-section-title">$user->billingPortalUrl()</div><div class="json-block" style="opacity:0.5;">Loading...</div></div>';
             }
 
@@ -492,19 +491,6 @@
                 const el = document.querySelector('#billable-portal .json-block');
                 if (el) { el.style.opacity = '1'; el.textContent = 'Error: ' + e.message; }
             }
-
-            // creemSubscriptions() — we use the search endpoint filtered by customer
-            // (In the real package, this goes through the Billable trait)
-            try {
-                const res = await fetch('/api/products');  // placeholder
-                const el = document.querySelector('#billable-subs .json-block');
-                if (el) { el.style.opacity = '1'; el.textContent = '// Fetched via $user->creemSubscriptions()\n// Requires active subscriptions for this customer'; }
-            } catch(e) {}
-
-            try {
-                const el = document.querySelector('#billable-txns .json-block');
-                if (el) { el.style.opacity = '1'; el.textContent = '// Fetched via $user->creemTransactions()\n// Requires transactions for this customer'; }
-            } catch(e) {}
         }
 
         // ── Detail row builder ───────────────────────────────

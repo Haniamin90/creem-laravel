@@ -27,7 +27,7 @@ class BillingController extends Controller
                 // Fetch customer profile from CREEM
                 $customer = $user->creemCustomer();
 
-                // Fetch active subscriptions via the Billable trait
+                // Fetch the latest subscriptions via the Billable trait
                 $subscriptionsResponse = $user->creemSubscriptions();
                 $subscriptions = $subscriptionsResponse['items'] ?? [];
 
@@ -66,10 +66,10 @@ class BillingController extends Controller
         try {
             $portal = $user->billingPortalUrl();
 
-            return redirect($portal['url']);
+            return redirect($portal['customer_portal_link']);
         } catch (\RuntimeException $e) {
-            // User has no creem_customer_id yet
-            return back()->with('error', 'Complete a purchase first to access the billing portal.');
+            // User has no creem_customer_id: no purchase yet, or the customer was not linked
+            return back()->with('error', 'You can open the billing portal after your first purchase. If you have already paid, please contact us.');
         } catch (CreemApiException $e) {
             return back()->with('error', 'Unable to open billing portal. Please try again.');
         }
@@ -153,20 +153,34 @@ class BillingController extends Controller
     }
 
     /**
-     * Update subscription (change units, seats, or add-ons).
+     * Change the number of units (seats) of a subscription.
      *
-     * Demonstrates: Creem::updateSubscription()
+     * CREEM counts units per subscription item, so this looks up the item first.
+     *
+     * Demonstrates: Creem::getSubscription(), Creem::updateSubscription()
      */
     public function updateSubscription(Request $request, string $subscriptionId)
     {
         $request->validate([
-            'units' => 'nullable|integer|min:1',
+            'units' => 'required|integer|min:1',
         ]);
 
         try {
-            $result = Creem::updateSubscription($subscriptionId, $request->only([
-                'units',
-            ]));
+            $item = Creem::getSubscription($subscriptionId)['items'][0] ?? null;
+
+            if (! $item) {
+                return back()->with('error', 'This subscription has no item to update.');
+            }
+
+            // Send the price ID of the item, or its product ID if there is none
+            $result = Creem::updateSubscription($subscriptionId, [
+                'items' => [array_filter([
+                    'id' => $item['id'],
+                    'price_id' => $item['price_id'] ?? null,
+                    'product_id' => isset($item['price_id']) ? null : ($item['product_id'] ?? null),
+                    'units' => (int) $request->units,
+                ])],
+            ]);
 
             return back()->with('success', 'Subscription updated successfully.');
         } catch (CreemApiException $e) {
@@ -188,7 +202,7 @@ class BillingController extends Controller
                 'subscription' => $subscription,
             ]);
         } catch (CreemApiException $e) {
-            return back()->with('error', "Subscription not found: {$e->getMessage()}");
+            return back()->with('error', "Unable to load subscription: {$e->getMessage()}");
         }
     }
 

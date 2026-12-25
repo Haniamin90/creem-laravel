@@ -166,7 +166,8 @@ class CreemClient
             return json_decode($body, true, 512, JSON_THROW_ON_ERROR);
         } catch (ClientException $e) {
             $this->handleClientException($e);
-        } catch (GuzzleException $e) {
+        } catch (GuzzleException|\InvalidArgumentException $e) {
+            // Guzzle 7 throws an InvalidArgumentException if a redirect has a malformed address.
             throw new CreemApiException(
                 'CREEM API request failed.',
                 $e->getCode(),

@@ -22,7 +22,7 @@ class WebhookSecretCommand extends Command
      *
      * @var string
      */
-    protected $description = 'Generate or display the CREEM webhook secret';
+    protected $description = 'Generate a webhook secret for your own tests, or display the current one';
 
     /**
      * Execute the console command.
@@ -45,7 +45,7 @@ class WebhookSecretCommand extends Command
 
         if (empty($secret)) {
             $this->error('No CREEM webhook secret is configured.');
-            $this->line('Set CREEM_WEBHOOK_SECRET in your .env file or run this command without --show to generate one.');
+            $this->line('Copy the signing secret from Developers > Webhook in your CREEM dashboard to CREEM_WEBHOOK_SECRET in your .env file.');
 
             return self::FAILURE;
         }
@@ -79,19 +79,21 @@ class WebhookSecretCommand extends Command
 
         $secret = 'whsec_'.Str::random(32);
 
-        if (! $this->setEnvValue('CREEM_WEBHOOK_SECRET', $secret)) {
+        $saved = $this->setEnvValue('CREEM_WEBHOOK_SECRET', $secret);
+
+        if ($saved) {
+            $this->info('CREEM webhook secret generated successfully.');
+            $this->line("Secret: {$secret}");
+        } else {
             $this->error('Failed to write to .env file.');
             $this->line("You can manually set: CREEM_WEBHOOK_SECRET={$secret}");
-
-            return self::FAILURE;
         }
 
-        $this->info('CREEM webhook secret generated successfully.');
-        $this->line("Secret: {$secret}");
         $this->newLine();
-        $this->line('Add this secret to your CREEM dashboard under Developers > Webhook.');
+        $this->warn("CREEM doesn't know this secret. Use it for webhooks that you sign yourself, for example in tests.");
+        $this->line('For webhooks from CREEM, set CREEM_WEBHOOK_SECRET to the signing secret from Developers > Webhook in your CREEM dashboard.');
 
-        return self::SUCCESS;
+        return $saved ? self::SUCCESS : self::FAILURE;
     }
 
     /**
@@ -106,13 +108,11 @@ class WebhookSecretCommand extends Command
         }
 
         $content = file_get_contents($envPath);
+        $pattern = '/^'.preg_quote($key, '/').'=.*/m';
 
-        if (str_contains($content, "{$key}=")) {
-            $content = preg_replace(
-                '/^'.preg_quote($key, '/').'=.*/m',
-                "{$key}={$value}",
-                $content
-            );
+        // Only a line that starts with the key counts, not a commented-out one.
+        if (preg_match($pattern, $content)) {
+            $content = preg_replace($pattern, "{$key}={$value}", $content);
         } else {
             $content .= "\n{$key}={$value}\n";
         }

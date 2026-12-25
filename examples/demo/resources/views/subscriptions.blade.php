@@ -89,7 +89,7 @@
     <div class="container">
         <div class="header">
             <div class="header-title">Subscriptions</div>
-            <div class="header-sub">Manage via <code>Creem::searchSubscriptions()</code> &middot; 7 subscription methods</div>
+            <div class="header-sub">Manage via <code>Creem::searchSubscriptions()</code> &middot; 6 subscription methods</div>
         </div>
 
         <div class="nav">
@@ -245,20 +245,20 @@
             html += row('Product', safeStr(s.product?.name || s.product_id || ''));
             html += row('Product ID', safeStr(s.product?.id || s.product_id || ''), 'accent');
             html += row('Customer ID', safeStr(s.customer?.id || s.customer_id || ''), 'accent');
-            if (s.current_period_start) html += row('Period Start', s.current_period_start);
-            if (s.current_period_end) html += row('Period End', s.current_period_end);
-            if (s.cancel_at) html += row('Cancel At', s.cancel_at);
+            if (s.current_period_start_date) html += row('Period Start', s.current_period_start_date);
+            if (s.current_period_end_date) html += row('Period End', s.current_period_end_date);
+            if (s.canceled_at) html += row('Canceled At', s.canceled_at);
             html += '</div>';
 
             // Actions
             html += '<div class="detail-section"><div class="detail-section-title">Actions</div>';
             html += '<div style="display:flex;gap:8px;flex-wrap:wrap;">';
             if (status === 'active') {
-                html += `<form method="POST" action="/subscriptions/pause">@csrf_token<input type="hidden" name="subscription_id" value="${esc(s.id)}"><button class="btn-sm btn-pause" type="submit">Pause</button></form>`;
-                html += `<form method="POST" action="/subscriptions/cancel">@csrf_token<input type="hidden" name="subscription_id" value="${esc(s.id)}"><input type="hidden" name="mode" value="scheduled"><button class="btn-sm btn-cancel" type="submit">Cancel (Scheduled)</button></form>`;
-                html += `<form method="POST" action="/subscriptions/cancel">@csrf_token<input type="hidden" name="subscription_id" value="${esc(s.id)}"><input type="hidden" name="mode" value="immediate"><button class="btn-sm btn-cancel" type="submit">Cancel (Immediate)</button></form>`;
+                html += `<form method="POST" action="/subscriptions/pause"><input type="hidden" name="subscription_id" value="${esc(s.id)}"><button class="btn-sm btn-pause" type="submit">Pause</button></form>`;
+                html += `<form method="POST" action="/subscriptions/cancel"><input type="hidden" name="subscription_id" value="${esc(s.id)}"><input type="hidden" name="mode" value="scheduled"><button class="btn-sm btn-cancel" type="submit">Cancel (Scheduled)</button></form>`;
+                html += `<form method="POST" action="/subscriptions/cancel"><input type="hidden" name="subscription_id" value="${esc(s.id)}"><input type="hidden" name="mode" value="immediate"><button class="btn-sm btn-cancel" type="submit">Cancel (Immediate)</button></form>`;
             } else if (status === 'paused') {
-                html += `<form method="POST" action="/subscriptions/resume">@csrf_token<input type="hidden" name="subscription_id" value="${esc(s.id)}"><button class="btn-sm btn-resume" type="submit">Resume</button></form>`;
+                html += `<form method="POST" action="/subscriptions/resume"><input type="hidden" name="subscription_id" value="${esc(s.id)}"><button class="btn-sm btn-resume" type="submit">Resume</button></form>`;
             }
             html += '</div></div>';
 

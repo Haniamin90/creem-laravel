@@ -18,11 +18,11 @@ class ProductApi
      *
      * @param  array<string, mixed>  $params  Product attributes:
      *                                        - name (string, required): Product name.
-     *                                        - description (string): Product description.
+     *                                        - description (string, required): Product description.
      *                                        - price (int, required): Price in cents (e.g., 1000 = $10.00).
-     *                                        - currency (string): ISO currency code (default: USD).
-     *                                        - billing_type (string): 'onetime' or 'recurring'.
-     *                                        - billing_period (string): 'every-month', 'every-three-months', 'every-six-months', 'every-year'.
+     *                                        - currency (string, required): 'USD' or 'EUR'.
+     *                                        - billing_type (string, required): 'onetime' or 'recurring'.
+     *                                        - billing_period (string): For recurring products: 'every-month', 'every-three-months', 'every-six-months', 'every-year'.
      *                                        - tax_category (string): 'saas', 'digital-goods-service', 'ebooks'.
      *                                        - tax_mode (string): 'inclusive' or 'exclusive'.
      * @return array<string, mixed>

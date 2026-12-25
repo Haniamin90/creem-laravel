@@ -68,7 +68,7 @@ class ProductController extends Controller
             $product = Creem::createProduct(array_filter([
                 'name' => $request->name,
                 'description' => $request->description,
-                'price' => $request->price,
+                'price' => (int) $request->price,
                 'currency' => strtoupper($request->currency),
                 'billing_type' => $request->billing_type,
                 'billing_period' => $request->billing_period,
@@ -92,10 +92,13 @@ class ProductController extends Controller
 
             return response()->json($product);
         } catch (CreemApiException $e) {
+            // 400 and 404 are about this request. After any other error, try again later.
+            $status = in_array($e->getCode(), [400, 404], true) ? $e->getCode() : 503;
+
             return response()->json([
                 'error' => $e->getMessage(),
                 'trace_id' => $e->getTraceId(),
-            ], 404);
+            ], $status);
         }
     }
 }

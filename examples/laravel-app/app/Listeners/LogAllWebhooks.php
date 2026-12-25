@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Log;
  * TIP: This event fires in addition to the specific event.
  * For example, a checkout.completed webhook dispatches both:
  *   1. CreemWebhookReceived (with eventType = 'checkout.completed')
- *   2. CheckoutCompleted (with the same payload)
+ *   2. CheckoutCompleted (only with the 'object' part of that payload)
  */
 class LogAllWebhooks
 {

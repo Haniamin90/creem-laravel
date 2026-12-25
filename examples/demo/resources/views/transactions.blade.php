@@ -104,9 +104,9 @@
                             @php
                                 $status = $txn['status'] ?? 'unknown';
                                 $statusCls = match($status) {
-                                    'succeeded' => 'status-succeeded',
+                                    'paid' => 'status-succeeded',
                                     'pending' => 'status-pending',
-                                    'failed' => 'status-failed',
+                                    'declined' => 'status-failed',
                                     default => ''
                                 };
                                 $amount = ($txn['amount'] ?? 0) / 100;
@@ -115,8 +115,8 @@
                             <tr class="clickable-row" onclick="openTxnDrawer({{ $idx }})">
                                 <td class="mono accent">{{ Str::limit($txn['id'] ?? '', 24) }}</td>
                                 <td><span class="status {{ $statusCls }}">{{ $status }}</span></td>
-                                <td class="amount">${{ number_format($amount, 2) }} <span class="text-muted" style="font-size:0.72rem;">{{ $currency }}</span></td>
-                                <td class="mono text-dim" style="font-size:0.75rem;">{{ Str::limit($txn['customer_id'] ?? ($txn['customer']['id'] ?? ''), 20) }}</td>
+                                <td class="amount">{{ number_format($amount, 2) }} <span class="text-muted" style="font-size:0.72rem;">{{ $currency }}</span></td>
+                                <td class="mono text-dim" style="font-size:0.75rem;">{{ Str::limit($txn['customer'] ?? '', 20) }}</td>
                                 <td class="text-dim" style="font-size:0.82rem;">{{ $txn['created_at'] ?? '' }}</td>
                             </tr>
                             @endforeach
@@ -171,10 +171,10 @@
             let html = '<div class="detail-section"><div class="detail-section-title">Transaction Info</div>';
             html += row('ID', t.id, 'accent');
             html += row('Status', status);
-            html += row('Amount', '$' + amount.toFixed(2) + ' ' + (t.currency || 'USD').toUpperCase(), 'green');
-            if (t.customer_id || t.customer?.id) html += row('Customer ID', safeStr(t.customer?.id || t.customer_id), 'accent');
-            if (t.product_id || t.product?.id) html += row('Product ID', safeStr(t.product?.id || t.product_id), 'accent');
-            if (t.subscription_id) html += row('Subscription', t.subscription_id, 'accent');
+            html += row('Amount', amount.toFixed(2) + ' ' + (t.currency || 'USD').toUpperCase(), 'green');
+            if (t.customer) html += row('Customer ID', t.customer, 'accent');
+            if (t.order) html += row('Order ID', t.order, 'accent');
+            if (t.subscription) html += row('Subscription', t.subscription, 'accent');
             if (t.created_at) html += row('Created', t.created_at);
             html += '</div>';
 

@@ -61,10 +61,13 @@ class TransactionController extends Controller
 
             return response()->json($transaction);
         } catch (CreemApiException $e) {
+            // 400 and 404 are about this request. After any other error, try again later.
+            $status = in_array($e->getCode(), [400, 404], true) ? $e->getCode() : 503;
+
             return response()->json([
                 'error' => $e->getMessage(),
                 'trace_id' => $e->getTraceId(),
-            ], 404);
+            ], $status);
         }
     }
 }

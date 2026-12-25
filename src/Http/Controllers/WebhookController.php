@@ -49,18 +49,16 @@ class WebhookController extends Controller
      */
     public function handle(Request $request): JsonResponse
     {
-        $payload = $request->all();
+        // The signature only covers the body, so ignore everything in the URL.
+        $payload = $request->json()->all();
         $eventType = $payload['eventType'] ?? null;
 
-        if (! $eventType) {
+        if (! is_string($eventType) || $eventType === '') {
             return response()->json(['error' => 'Missing eventType'], 400);
         }
 
-        if (! in_array($eventType, WebhookEventType::ALL, true)) {
-            return response()->json(['error' => 'Unknown eventType'], 400);
-        }
-
-        // Dispatch the generic webhook event
+        // Dispatch the generic webhook event, also for types without an event class.
+        // An error response would only make CREEM send the same webhook again.
         CreemWebhookReceived::dispatch($eventType, $payload);
 
         // Dispatch the specific event if mapped

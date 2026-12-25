@@ -2,6 +2,7 @@
 
 namespace App\Listeners;
 
+use App\Listeners\Concerns\ResolvesCreemUser;
 use App\Models\User;
 use Creem\Laravel\Events\AccessGranted;
 use Creem\Laravel\Events\AccessRevoked;
@@ -29,6 +30,8 @@ use Illuminate\Support\Facades\Log;
  */
 class HandleAccessChange
 {
+    use ResolvesCreemUser;
+
     public function handle(AccessGranted|AccessRevoked $event): void
     {
         $data = $event->payload;
@@ -37,7 +40,7 @@ class HandleAccessChange
         Log::info('CREEM: Access change', [
             'action' => $event instanceof AccessGranted ? 'granted' : 'revoked',
             'reason' => $reason,
-            'customer_id' => $data['customer_id'] ?? $data['customer']['id'] ?? null,
+            'customer_id' => $data['customer']['id'] ?? null,
         ]);
 
         $user = $this->resolveUser($data);
@@ -61,10 +64,7 @@ class HandleAccessChange
     private function grantAccess(User $user, array $data, string $reason): void
     {
         // Link CREEM customer if not already linked
-        $customerId = $data['customer_id'] ?? $data['customer']['id'] ?? null;
-        if ($customerId && ! $user->hasCreemCustomerId()) {
-            $user->setCreemCustomerId($customerId);
-        }
+        $this->linkCustomer($user, $data);
 
         // Example: Grant premium access
         // $user->update(['plan' => 'premium']);
@@ -79,43 +79,13 @@ class HandleAccessChange
      */
     private function revokeAccess(User $user, array $data, string $reason): void
     {
-        // Example: Downgrade to free plan
+        // Example: Downgrade to free plan. A user can have several subscriptions, so first
+        // check that no other one is still running. Keep your own list for that, for example
+        // in HandleSubscriptionChange (subscription ID, user, running or ended), because
+        // $user->creemSubscriptions() also contains what the user pays for a team, and misses
+        // plans that were paid with another email address.
         // $user->update(['plan' => 'free']);
 
         Log::info("CREEM: Access revoked for user {$user->id} (reason: {$reason})");
-    }
-
-    private function resolveUser(array $data): ?User
-    {
-        // Try customer_id (subscription events)
-        $customerId = $data['customer_id'] ?? null;
-        if ($customerId) {
-            $user = User::where('creem_customer_id', $customerId)->first();
-            if ($user) {
-                return $user;
-            }
-        }
-
-        // Try customer object (checkout events)
-        $customerObj = $data['customer'] ?? null;
-        if ($customerObj) {
-            if (isset($customerObj['id'])) {
-                $user = User::where('creem_customer_id', $customerObj['id'])->first();
-                if ($user) {
-                    return $user;
-                }
-            }
-            if (isset($customerObj['email'])) {
-                return User::where('email', $customerObj['email'])->first();
-            }
-        }
-
-        // Try metadata
-        $metadata = $data['metadata'] ?? [];
-        if (isset($metadata['model_id'])) {
-            return User::find($metadata['model_id']);
-        }
-
-        return null;
     }
 }

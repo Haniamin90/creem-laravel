@@ -70,7 +70,7 @@ class DemoController extends Controller
     public function checkout(Request $request)
     {
         $productId = $request->input('product_id');
-        $email = $request->input('email', 'demo@creem-laravel.test');
+        $email = $request->input('email') ?: 'demo@creem-laravel.test';
 
         // Create or find user
         $user = User::firstOrCreate(
@@ -177,7 +177,7 @@ class DemoController extends Controller
      * Subscriptions page — list all subscriptions.
      * Methods: Creem::searchSubscriptions(), Creem::getSubscription(),
      *          Creem::cancelSubscription(), Creem::pauseSubscription(), Creem::resumeSubscription(),
-     *          Creem::updateSubscription(), Creem::upgradeSubscription()
+     *          Creem::upgradeSubscription()
      */
     public function subscriptions(Request $request)
     {
@@ -346,7 +346,7 @@ class DemoController extends Controller
         try {
             $result = Creem::activateLicense(
                 $request->input('license_key'),
-                $request->input('instance_name', 'demo-instance')
+                $request->input('instance_name') ?: 'demo-instance'
             );
 
             return redirect('/licenses')->with('license_result', [
@@ -419,17 +419,25 @@ class DemoController extends Controller
     public function createDiscount(Request $request)
     {
         try {
+            $type = $request->input('type', 'percentage');
+            $amount = (int) ($request->input('amount') ?: 10);
+
             $params = [
-                'product_id' => $request->input('product_id'),
-                'type' => $request->input('type', 'percentage'),
-                'amount' => (int) $request->input('amount', 10),
+                'name' => $request->input('code') ?: 'Demo discount',
+                'type' => $type,
+                'duration' => $request->input('duration') ?: 'once',
+                'applies_to_products' => [$request->input('product_id')],
             ];
+
+            if ($type === 'fixed') {
+                $params['amount'] = $amount; // In cents
+                $params['currency'] = 'USD';
+            } else {
+                $params['percentage'] = $amount;
+            }
 
             if ($request->input('code')) {
                 $params['code'] = $request->input('code');
-            }
-            if ($request->input('duration')) {
-                $params['duration'] = $request->input('duration');
             }
             if ($request->input('duration_in_months')) {
                 $params['duration_in_months'] = (int) $request->input('duration_in_months');
@@ -455,9 +463,9 @@ class DemoController extends Controller
         try {
             $params = [];
             if ($request->query('id')) {
-                $params['id'] = $request->query('id');
+                $params['discount_id'] = $request->query('id');
             } elseif ($request->query('code')) {
-                $params['code'] = $request->query('code');
+                $params['discount_code'] = $request->query('code');
             }
             $result = Creem::getDiscount($params);
 
@@ -480,7 +488,8 @@ class DemoController extends Controller
                 'action' => 'delete',
                 'data' => ['message' => 'Discount deleted successfully'],
             ]);
-        } catch (CreemApiException $e) {
+        } catch (CreemApiException|\InvalidArgumentException $e) {
+            // InvalidArgumentException: the ID has characters that CREEM's IDs never have
             return redirect('/discounts')->with('error', 'Delete failed: '.$e->getMessage());
         }
     }
@@ -548,7 +557,8 @@ class DemoController extends Controller
     }
 
     /**
-     * Test: Sync products via artisan command.
+     * List products (JSON), like the creem:list-products Artisan command.
+     * Method: Creem::searchProducts()
      */
     public function syncProducts()
     {

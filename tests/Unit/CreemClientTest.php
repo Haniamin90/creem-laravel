@@ -278,6 +278,19 @@ class CreemClientTest extends TestCase
         ];
     }
 
+    public function test_malformed_redirect_address_throws_api_exception(): void
+    {
+        $sent = [];
+        $client = $this->createClientWithOwnOptions([
+            new Response(302, ['Location' => 'https://']),
+        ], $sent);
+
+        $this->expectException(CreemApiException::class);
+        $this->expectExceptionMessage('CREEM API request failed.');
+
+        $client->get('v1/products');
+    }
+
     public function test_redirect_on_the_same_address_is_followed(): void
     {
         $sent = [];

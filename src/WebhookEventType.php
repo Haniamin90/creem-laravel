@@ -3,7 +3,7 @@
 namespace Creem\Laravel;
 
 /**
- * Constants for all CREEM webhook event types.
+ * Constants for the CREEM webhook event types that have their own event class.
  */
 final class WebhookEventType
 {
@@ -59,7 +59,8 @@ final class WebhookEventType
     ];
 
     /**
-     * All supported event types.
+     * The event types above. CREEM also sends others, such as subscription.unpaid.
+     * They only fire the generic CreemWebhookReceived event.
      *
      * @var string[]
      */

@@ -17,16 +17,18 @@ CREEM_API_KEY=creem_test_your_api_key_here
 CREEM_WEBHOOK_SECRET=whsec_your_webhook_secret_here
 ```
 
-> Get your API key and webhook secret from the [CREEM Dashboard](https://creem.io/dashboard).
+> Get your API key from the [CREEM Dashboard](https://creem.io/dashboard). You get the webhook secret in step 4.
 
 ### 2. Generate an app key
 
+Run one of these commands and paste the output after `APP_KEY=` in `.env`:
+
 ```bash
-# Option A: Generate manually and paste into .env
+# Option A: With PHP on your computer
 php -r "echo 'base64:' . base64_encode(random_bytes(32)) . PHP_EOL;"
 
-# Option B: Or just set any 32-char string
-# APP_KEY=base64:dGhpcyBpcyBhIHRoaXJ0eSB0d28gY2hhcmFjdGVyIHN0cmluZw==
+# Option B: With Docker
+docker run --rm php:8.3-cli php -r "echo 'base64:' . base64_encode(random_bytes(32)) . PHP_EOL;"
 ```
 
 ### 3. Start with Docker
@@ -49,11 +51,13 @@ cloudflared tunnel --url http://localhost:8000
 ngrok http 8000
 ```
 
-Then set your webhook URL in the CREEM dashboard:
+Then register this webhook URL in the CREEM dashboard under **Developers > Webhook**:
 
 ```
 https://your-tunnel-url.com/creem/webhook
 ```
+
+Open the new webhook there and copy its signing secret to `CREEM_WEBHOOK_SECRET` in `.env`. Then run `docker compose up -d` again, so that the app reads the new value.
 
 ### 5. Seed sample products (optional)
 
@@ -78,25 +82,25 @@ This creates 3 subscriptions (Starter $9.99/mo, Pro $29.99/mo, Enterprise $299/y
 | `GET /` | Dashboard with webhooks, users, environment | `client()`, `isSandbox()` |
 | `GET /products` | Product listing + seed button | `searchProducts()`, `createProduct()`, `getProduct()` |
 | `GET /customers` | Customer list + billing portal | `listCustomers()`, `getCustomer()`, `customerBillingPortal()` |
-| `GET /subscriptions` | Subscription management | `searchSubscriptions()`, `getSubscription()`, `cancelSubscription()`, `pauseSubscription()`, `resumeSubscription()`, `upgradeSubscription()`, `updateSubscription()` |
+| `GET /subscriptions` | Subscription management | `searchSubscriptions()`, `getSubscription()`, `cancelSubscription()`, `pauseSubscription()`, `resumeSubscription()`, `upgradeSubscription()` |
 | `GET /transactions` | Transaction history | `searchTransactions()`, `getTransaction()` |
 | `GET /licenses` | License activate/validate/deactivate | `activateLicense()`, `validateLicense()`, `deactivateLicense()` |
 | `GET /discounts` | Discount create/lookup/delete | `createDiscount()`, `getDiscount()`, `deleteDiscount()` |
 | `POST /checkout` | Checkout via Billable trait | `$user->checkout()` → `createCheckout()` |
-| `GET /success` | Post-payment success | `getCheckout()` |
-| `GET /api/*` | Raw JSON endpoints | Various |
+| `GET /success` | Post-payment success | — |
+| `GET /api/*` | Raw JSON endpoints | `getCheckout()` and others |
 
-### All 24 API Methods Covered
+### API Methods Covered (22 of 23)
 
 - **Products (3)** &mdash; `createProduct`, `getProduct`, `searchProducts`
 - **Checkouts (2)** &mdash; `createCheckout`, `getCheckout`
 - **Customers (3)** &mdash; `listCustomers`, `getCustomer`, `customerBillingPortal`
-- **Subscriptions (7)** &mdash; `searchSubscriptions`, `getSubscription`, `updateSubscription`, `upgradeSubscription`, `cancelSubscription`, `pauseSubscription`, `resumeSubscription`
+- **Subscriptions (6)** &mdash; `searchSubscriptions`, `getSubscription`, `upgradeSubscription`, `cancelSubscription`, `pauseSubscription`, `resumeSubscription`
 - **Transactions (2)** &mdash; `searchTransactions`, `getTransaction`
 - **Licenses (3)** &mdash; `activateLicense`, `validateLicense`, `deactivateLicense`
 - **Discounts (3)** &mdash; `createDiscount`, `getDiscount`, `deleteDiscount`
-- **Billable Trait (8)** &mdash; `checkout`, `billingPortalUrl`, `creemCustomer`, `creemSubscriptions`, `creemTransactions`, `cancelSubscription`, `pauseSubscription`, `resumeSubscription`
-- **Webhook Handling** &mdash; 15 event types with HMAC-SHA256 verification
+- **Billable Trait (3)** &mdash; `checkout`, `hasCreemCustomerId`, `setCreemCustomerId`
+- **Webhook Handling** &mdash; 15 event classes with HMAC-SHA256 verification
 
 ### Architecture
 
@@ -110,8 +114,6 @@ app/
   Models/
     User.php                             # Uses Billable trait
     WebhookLog.php                       # Stores webhook events
-  Providers/
-    AppServiceProvider.php               # Registers event listeners
 ```
 
 ## Troubleshooting
@@ -120,6 +122,6 @@ app/
 |-------|----------|
 | Container won't start | Run `docker compose logs -f` to check errors |
 | `APP_KEY` missing | Generate one (see step 2 above) |
-| No products shown | Click **⚡ Create Sample Products** on the products page, or run `php seed-products.php` |
-| No webhook events | Ensure your webhook URL is publicly accessible |
+| No products shown | Click **⚡ Create Sample Products** on the products page, or run `docker compose exec app php seed-products.php` |
+| No webhook events | Ensure your webhook URL is publicly accessible, and that `CREEM_WEBHOOK_SECRET` is the signing secret of that webhook |
 | 419 CSRF error | Normal for API calls; the web forms include CSRF tokens automatically |

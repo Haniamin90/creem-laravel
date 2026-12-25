@@ -114,7 +114,7 @@
                     <div class="product-name">{{ $product['name'] ?? 'Unnamed Product' }}</div>
                     <div class="product-desc">{{ $product['description'] ?? 'No description' }}</div>
                     <div class="product-price">
-                        <span class="price-amount {{ $isRecurring ? 'purple' : 'green' }}">${{ number_format(($product['price'] ?? 0) / 100, 2) }}</span>
+                        <span class="price-amount {{ $isRecurring ? 'purple' : 'green' }}">{{ number_format(($product['price'] ?? 0) / 100, 2) }}</span>
                         <span class="price-currency">{{ strtoupper($product['currency'] ?? 'USD') }}</span>
                         @if($isRecurring)
                             <span class="price-period">/ {{ $period }}</span>
@@ -145,7 +145,7 @@
         @endif
 
         <div class="footer">
-            Built with <a href="https://github.com/Haniamin90/creem-laravel">creem/laravel</a> &middot; 73 tests &middot; 15 events &middot; 26 API methods
+            Built with <a href="https://github.com/Haniamin90/creem-laravel">creem/laravel</a> &middot; 15 events &middot; 23 API methods
         </div>
     </div>
 </body>

@@ -3,7 +3,7 @@
     "type": "project",
     "description": "Demo app for creem/laravel package",
     "require": {
-        "php": "^8.1",
+        "php": "^8.2",
         "laravel/framework": "^12.0",
         "creem/laravel": "*"
     },

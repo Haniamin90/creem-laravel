@@ -145,28 +145,19 @@ class WebhookTest extends TestCase
         });
     }
 
-    public function test_webhook_rejects_unknown_event_type(): void
+    public function test_webhook_without_its_own_event_class_fires_the_generic_event(): void
     {
-        $payload = json_encode([
-            'eventType' => 'some.unknown.event',
-            'object' => ['id' => 'test'],
-            'timestamp' => now()->toISOString(),
-        ]);
+        Event::fake();
 
-        $secret = config('creem.webhook_secret');
-        $signature = hash_hmac('sha256', $payload, $secret);
+        // CREEM sends this one, and may add more. An error would make it retry.
+        $this->sendWebhook('credits.granted', ['id' => 'test'])->assertOk();
 
-        $response = $this->postJson(
-            route('creem.webhook'),
-            json_decode($payload, true),
-            [
-                'creem-signature' => $signature,
-                'Content-Type' => 'application/json',
-            ]
-        );
-
-        $response->assertStatus(400);
-        $response->assertJson(['error' => 'Unknown eventType']);
+        Event::assertDispatched(CreemWebhookReceived::class, function ($event) {
+            return $event->eventType === 'credits.granted'
+                && $event->payload['object']['id'] === 'test';
+        });
+        Event::assertNotDispatched(AccessGranted::class);
+        Event::assertNotDispatched(AccessRevoked::class);
     }
 
     public function test_access_granted_event_on_checkout_completed(): void
@@ -229,17 +220,50 @@ class WebhookTest extends TestCase
 
     public function test_webhook_returns_400_without_event_type(): void
     {
-        $payload = json_encode(['object' => []]);
-        $secret = config('creem.webhook_secret');
-        $signature = hash_hmac('sha256', $payload, $secret);
+        foreach ([[], ['eventType' => ''], ['eventType' => ['checkout.completed']]] as $eventType) {
+            $payload = json_encode($eventType + ['object' => []]);
+            $secret = config('creem.webhook_secret');
+            $signature = hash_hmac('sha256', $payload, $secret);
 
-        $response = $this->postJson(
-            route('creem.webhook'),
-            json_decode($payload, true),
-            ['creem-signature' => $signature]
-        );
+            $response = $this->postJson(
+                route('creem.webhook'),
+                json_decode($payload, true),
+                ['creem-signature' => $signature]
+            );
 
-        $response->assertStatus(400);
-        $response->assertJson(['error' => 'Missing eventType']);
+            $response->assertStatus(400);
+            $response->assertJson(['error' => 'Missing eventType']);
+        }
+    }
+
+    public function test_only_the_signed_body_is_used(): void
+    {
+        Event::fake();
+
+        $body = json_encode(['eventType' => 'refund.created', 'object' => ['id' => 'ref_1']]);
+
+        // Someone resends a signed webhook, with other data in the URL.
+        $this->call('POST', route('creem.webhook').'?eventType=checkout.completed&object[id]=forged', server: [
+            'CONTENT_TYPE' => 'text/plain',
+            'HTTP_CREEM_SIGNATURE' => hash_hmac('sha256', $body, config('creem.webhook_secret')),
+        ], content: $body)->assertOk();
+
+        Event::assertDispatched(RefundCreated::class, fn ($event) => $event->payload === ['id' => 'ref_1']);
+        Event::assertNotDispatched(CheckoutCompleted::class);
+    }
+
+    public function test_forged_webhooks_do_not_use_up_the_rate_limit(): void
+    {
+        Event::fake();
+
+        for ($i = 0; $i < 120; $i++) {
+            $this->postJson(route('creem.webhook'), ['eventType' => 'checkout.completed'])->assertStatus(403);
+        }
+
+        for ($i = 0; $i < 120; $i++) {
+            $this->sendWebhook('checkout.completed')->assertOk();
+        }
+
+        $this->sendWebhook('checkout.completed')->assertStatus(429);
     }
 }

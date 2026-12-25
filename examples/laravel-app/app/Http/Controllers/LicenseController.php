@@ -20,8 +20,8 @@ class LicenseController extends Controller
      * Activate a license key for a new device/instance.
      *
      * Call this when a user enters their license key in your app.
-     * Each activation creates a unique instance_id that you store
-     * locally to validate and deactivate later.
+     * Each activation creates an instance with its own ID, which you
+     * store locally to validate and deactivate later.
      *
      * Demonstrates: Creem::activateLicense()
      */
@@ -38,7 +38,7 @@ class LicenseController extends Controller
                 $request->instance_name
             );
 
-            // Store the instance_id locally — you need it for validation
+            // Store $result['instance']['id'] locally — you need it for validation
             // and deactivation. Example: save to a `license_instances` table.
 
             return back()->with('success', 'License activated successfully.')
@@ -49,14 +49,18 @@ class LicenseController extends Controller
     }
 
     /**
-     * Validate an active license instance.
+     * Check that a license key may still be used on this device.
      *
-     * Call this on app startup or periodically to verify the license
-     * is still valid. Returns the license status and metadata.
+     * Call this on app startup or periodically. CREEM also answers with
+     * success for expired or disabled keys and for deactivated devices,
+     * so look at both statuses in the answer.
+     *
+     * Not named validate(), because the base controller in Laravel 10
+     * already has a method with that name.
      *
      * Demonstrates: Creem::validateLicense()
      */
-    public function validate(Request $request)
+    public function validateLicense(Request $request)
     {
         $request->validate([
             'license_key' => 'required|string',
@@ -64,20 +68,31 @@ class LicenseController extends Controller
         ]);
 
         try {
-            $result = Creem::validateLicense(
+            $license = Creem::validateLicense(
                 $request->license_key,
                 $request->instance_id
             );
 
+            // If you sell more than one product, compare $license['product_id'] too.
+            $valid = ($license['status'] ?? null) === 'active'
+                && ($license['instance']['status'] ?? null) === 'active';
+
             return response()->json([
-                'valid' => true,
-                'license' => $result,
+                'valid' => $valid,
+                'license' => $license,
             ]);
         } catch (CreemApiException $e) {
-            return response()->json([
-                'valid' => false,
-                'error' => $e->getMessage(),
-            ], 422);
+            // 404: CREEM doesn't know this key or device.
+            if ($e->getCode() === 404) {
+                return response()->json([
+                    'valid' => false,
+                    'error' => $e->getMessage(),
+                ], 422);
+            }
+
+            // Other errors say nothing about the license. Keep the last
+            // result in your app and try again later.
+            return response()->json(['error' => $e->getMessage()], 503);
         }
     }
 

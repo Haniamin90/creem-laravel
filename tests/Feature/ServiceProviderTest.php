@@ -45,6 +45,11 @@ class ServiceProviderTest extends TestCase
         $this->assertNotNull($webhookRoute);
         $this->assertEquals('creem/webhook', $webhookRoute->uri());
         $this->assertContains('POST', $webhookRoute->methods());
+
+        // Only classes, because an app may have removed the api group or the throttle alias.
+        foreach ($webhookRoute->gatherMiddleware() as $middleware) {
+            $this->assertTrue(class_exists(explode(':', $middleware)[0]), $middleware);
+        }
     }
 
     public function test_facade_resolves_correctly(): void

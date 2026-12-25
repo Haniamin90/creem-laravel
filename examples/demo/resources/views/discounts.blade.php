@@ -106,7 +106,7 @@
                             </select>
                         </div>
                         <div class="form-group">
-                            <label class="form-label">Amount</label>
+                            <label class="form-label">Amount (percent, or cents if fixed)</label>
                             <input type="number" name="amount" class="input" placeholder="10" value="10" min="1">
                         </div>
                     </div>
@@ -118,7 +118,6 @@
                         <div class="form-group">
                             <label class="form-label">Duration</label>
                             <select name="duration" class="input">
-                                <option value="">None</option>
                                 <option value="once">Once</option>
                                 <option value="repeating">Repeating</option>
                                 <option value="forever">Forever</option>
@@ -178,7 +177,7 @@
 
             resultEl.innerHTML = '<div class="json-block" style="opacity:0.5;">Loading...</div>';
 
-            const param = input.startsWith('disc_') ? 'id' : 'code';
+            const param = /^disc?_/.test(input) ? 'id' : 'code';
             try {
                 const res = await fetch(`/api/discount?${param}=${encodeURIComponent(input)}`);
                 const data = await res.json();

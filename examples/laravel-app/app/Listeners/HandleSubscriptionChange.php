@@ -2,6 +2,7 @@
 
 namespace App\Listeners;
 
+use App\Listeners\Concerns\ResolvesCreemUser;
 use App\Models\User;
 use Creem\Laravel\Events\SubscriptionActive;
 use Creem\Laravel\Events\SubscriptionCanceled;
@@ -15,12 +16,12 @@ use Creem\Laravel\Events\SubscriptionUpdated;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Handle all subscription lifecycle webhook events.
+ * Handle the subscription lifecycle webhook events.
  *
- * This single listener handles 9 subscription events. With event discovery, which
- * is on in every new app since Laravel 11, Laravel registers it for all of them
- * from the type hint on handle(). Without it, register it for each event type in
- * EventServiceProvider.
+ * This single listener handles the 9 subscription events that have their own class.
+ * With event discovery, which is on in every new app since Laravel 11, Laravel
+ * registers it for all of them from the type hint on handle(). Without it, register
+ * it for each event type in EventServiceProvider.
  *
  * Subscription lifecycle:
  *   trialing → active → paid (each period) → scheduled_cancel → canceled
@@ -32,12 +33,14 @@ use Illuminate\Support\Facades\Log;
  * All subscription payloads include:
  *   - id: Subscription ID
  *   - status: Current status
- *   - product_id: The product
- *   - customer_id: The CREEM customer
- *   - current_period_start / current_period_end: Billing period
+ *   - product: { id, name, ... }
+ *   - customer: { id, email, ... }
+ *   - current_period_start_date / current_period_end_date: Billing period
  */
 class HandleSubscriptionChange
 {
+    use ResolvesCreemUser;
+
     public function handle(
         SubscriptionActive|SubscriptionPaid|SubscriptionCanceled|SubscriptionExpired|SubscriptionPastDue|SubscriptionPaused|SubscriptionScheduledCancel|SubscriptionTrialing|SubscriptionUpdated $event
     ): void {
@@ -47,14 +50,14 @@ class HandleSubscriptionChange
         Log::info("CREEM: {$eventClass}", [
             'subscription_id' => $data['id'] ?? null,
             'status' => $data['status'] ?? null,
-            'customer_id' => $data['customer_id'] ?? null,
+            'customer_id' => $data['customer']['id'] ?? null,
         ]);
 
         $user = $this->resolveUser($data);
 
         if (! $user) {
             Log::warning("CREEM: {$eventClass} — user not found", [
-                'customer_id' => $data['customer_id'] ?? null,
+                'customer_id' => $data['customer']['id'] ?? null,
             ]);
 
             return;
@@ -78,15 +81,17 @@ class HandleSubscriptionChange
 
     private function onActive(User $user, array $data): void
     {
-        // Subscription is active and paid. Grant/maintain access.
-        // $user->update(['plan' => 'premium', 'plan_expires_at' => $data['current_period_end']]);
+        // Subscription is active and paid. Grant/maintain access. If you store the end of
+        // the period, cast your column to datetime in the User model, because MySQL and
+        // MariaDB refuse the date format of CREEM.
+        // $user->update(['plan' => 'premium', 'plan_expires_at' => $data['current_period_end_date']]);
     }
 
     private function onPaid(User $user, array $data): void
     {
         // A recurring payment was successfully collected.
         // Extend access period, send receipt.
-        // $user->update(['plan_expires_at' => $data['current_period_end']]);
+        // $user->update(['plan_expires_at' => $data['current_period_end_date']]);
     }
 
     private function onTrialing(User $user, array $data): void
@@ -110,13 +115,15 @@ class HandleSubscriptionChange
 
     private function onCanceled(User $user, array $data): void
     {
-        // Subscription fully canceled. Revoke access.
+        // Subscription fully canceled. Revoke access, unless the user has another
+        // subscription that is still running (see HandleAccessChange).
         // $user->update(['plan' => 'free', 'plan_status' => 'canceled']);
     }
 
     private function onExpired(User $user, array $data): void
     {
-        // Subscription expired (e.g., after failed payments). Revoke access.
+        // Subscription expired (e.g., after failed payments). Revoke access, unless the
+        // user has another subscription that is still running (see HandleAccessChange).
         // $user->update(['plan' => 'free', 'plan_status' => 'expired']);
     }
 
@@ -131,18 +138,5 @@ class HandleSubscriptionChange
     {
         // Subscription was modified (units, seats, add-ons).
         // Sync local records with updated subscription data.
-    }
-
-    // ── Helpers ──────────────────────────────────────────────────────
-
-    private function resolveUser(array $data): ?User
-    {
-        $customerId = $data['customer_id'] ?? null;
-
-        if ($customerId) {
-            return User::where('creem_customer_id', $customerId)->first();
-        }
-
-        return null;
     }
 }

@@ -37,7 +37,7 @@ use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvi
  * maps each one to the appropriate listener(s) in your application.
  *
  * Event types:
- *   - 12 webhook-mapped events (one per CREEM event type)
+ *   - 12 webhook-mapped events (CREEM's other types only fire the generic event)
  *   -  2 convenience events (AccessGranted, AccessRevoked)
  *   -  1 generic event (CreemWebhookReceived — fires for ALL webhooks)
  */
@@ -59,7 +59,7 @@ class EventServiceProvider extends ServiceProvider
             HandleCheckoutCompleted::class,
         ],
 
-        // ── Subscription Lifecycle (all 9 events) ────────────────────
+        // ── Subscription Lifecycle (9 events) ────────────────────────
         SubscriptionActive::class => [
             HandleSubscriptionChange::class,
         ],
