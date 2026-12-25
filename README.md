@@ -230,29 +230,11 @@ CREEM webhooks are handled automatically. The package registers a POST route at 
 
 ### Listening to Events
 
-Register listeners in your `EventServiceProvider` or use Laravel's event discovery:
+Create a listener in `app/Listeners` and type-hint the event in its `handle` method:
 
 ```php
-use Creem\Laravel\Events\CheckoutCompleted;
-use Creem\Laravel\Events\SubscriptionActive;
-use Creem\Laravel\Events\SubscriptionCanceled;
+namespace App\Listeners;
 
-class EventServiceProvider extends ServiceProvider
-{
-    protected $listen = [
-        CheckoutCompleted::class => [
-            GrantAccessListener::class,
-        ],
-        SubscriptionCanceled::class => [
-            RevokeAccessListener::class,
-        ],
-    ];
-}
-```
-
-Create a listener:
-
-```php
 use Creem\Laravel\Events\CheckoutCompleted;
 
 class GrantAccessListener
@@ -264,6 +246,25 @@ class GrantAccessListener
         // Grant access based on checkout data
         // $data contains customer, product, and transaction info
     }
+}
+```
+
+Whether you also have to register it depends on your `bootstrap/app.php`:
+
+- **It calls `Application::configure()`** (every new app since Laravel 11): no. Laravel finds the listeners in `app/Listeners` automatically. If you register one as well, it runs twice for every webhook.
+- **It doesn't** (Laravel 10, and upgraded apps that kept its structure): yes, unless you turned on event discovery. Add each listener to the `$listen` array in `app/Providers/EventServiceProvider.php`, under every event it handles:
+
+```php
+use App\Listeners\GrantAccessListener;
+use Creem\Laravel\Events\CheckoutCompleted;
+
+class EventServiceProvider extends ServiceProvider
+{
+    protected $listen = [
+        CheckoutCompleted::class => [
+            GrantAccessListener::class,
+        ],
+    ];
 }
 ```
 
@@ -289,6 +290,8 @@ class GrantAccessListener
 The package also dispatches `AccessGranted` and `AccessRevoked` events for simplified access management (inspired by the CREEM TypeScript SDK's `onGrantAccess`/`onRevokeAccess` pattern):
 
 ```php
+namespace App\Listeners;
+
 use Creem\Laravel\Events\AccessGranted;
 use Creem\Laravel\Events\AccessRevoked;
 
@@ -297,15 +300,16 @@ use Creem\Laravel\Events\AccessRevoked;
 
 class ManageUserAccess
 {
-    public function handleGrant(AccessGranted $event): void
+    public function handle(AccessGranted|AccessRevoked $event): void
     {
         // $event->reason — the original event type (e.g., 'checkout.completed')
         // $event->payload — the webhook object data
-    }
 
-    public function handleRevoke(AccessRevoked $event): void
-    {
-        // Revoke the user's access
+        if ($event instanceof AccessGranted) {
+            // Give the user access
+        } else {
+            // Revoke the user's access
+        }
     }
 }
 ```
@@ -313,6 +317,8 @@ class ManageUserAccess
 You can also listen to the generic `CreemWebhookReceived` event to catch all webhook types:
 
 ```php
+namespace App\Listeners;
+
 use Creem\Laravel\Events\CreemWebhookReceived;
 
 class LogAllWebhooks
@@ -426,13 +432,14 @@ Or run directly:
 vendor/bin/phpunit
 ```
 
-The package ships with 78 tests covering:
+The package ships with 85 tests covering:
 - API client HTTP handling & error responses
 - All 24 Facade methods (checkout, products, subscriptions, discounts, etc.)
 - Webhook signature verification
 - Event dispatching for all 12 webhook types + AccessGranted/AccessRevoked
 - Service provider bindings & configuration
 - Artisan command registration & behavior
+- Running and rolling back the migration
 
 ## Package Structure
 

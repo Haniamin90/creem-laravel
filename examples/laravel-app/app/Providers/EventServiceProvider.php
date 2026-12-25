@@ -28,6 +28,11 @@ use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvi
 /**
  * Event-to-listener mappings for CREEM webhook events.
  *
+ * Leave this provider out if your bootstrap/app.php calls Application::configure(),
+ * as in every new app since Laravel 11, or if you turned on event discovery. Laravel
+ * then finds the listeners in app/Listeners automatically, and registering this
+ * provider as well makes each one run twice.
+ *
  * The CREEM package dispatches 15 different event types. This provider
  * maps each one to the appropriate listener(s) in your application.
  *

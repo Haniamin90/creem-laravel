@@ -46,7 +46,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: dom, curl, libxml, mbstring, zip, bcmath, sqlite3
+          extensions: dom, curl, libxml, mbstring, zip, bcmath, sqlite3, pdo_sqlite
           coverage: none
 
       # Every Laravel 10 and 11 release has security advisories that will not be fixed, so

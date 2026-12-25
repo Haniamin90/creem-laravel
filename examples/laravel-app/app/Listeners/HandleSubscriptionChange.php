@@ -17,8 +17,10 @@ use Illuminate\Support\Facades\Log;
 /**
  * Handle all subscription lifecycle webhook events.
  *
- * This single listener handles 9 subscription events. Register it
- * for each event type in EventServiceProvider.
+ * This single listener handles 9 subscription events. With event discovery, which
+ * is on in every new app since Laravel 11, Laravel registers it for all of them
+ * from the type hint on handle(). Without it, register it for each event type in
+ * EventServiceProvider.
  *
  * Subscription lifecycle:
  *   trialing → active → paid (each period) → scheduled_cancel → canceled

@@ -79,10 +79,11 @@ class HandleCheckoutCompleted
     {
         $metadata = $data['metadata'] ?? [];
 
-        // The Billable trait sets model_type and model_id automatically
-        if (isset($metadata['model_id'])) {
-            $modelClass = $metadata['model_type'] ?? User::class;
-            if ($user = $modelClass::find($metadata['model_id'])) {
+        // The Billable trait sets model_id and model_type. Skip other models, such as a Team,
+        // because their ID may match an unrelated user. class_basename() is there because
+        // version 1.0.0 stored the full class name, and newer versions only the short one.
+        if (isset($metadata['model_id']) && class_basename($metadata['model_type'] ?? 'User') === 'User') {
+            if ($user = User::find($metadata['model_id'])) {
                 return $user;
             }
         }

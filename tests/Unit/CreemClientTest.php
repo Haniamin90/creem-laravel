@@ -9,7 +9,9 @@ use Creem\Laravel\Exceptions\CreemRateLimitException;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class CreemClientTest extends TestCase
@@ -22,6 +24,24 @@ class CreemClientTest extends TestCase
 
         $client = new CreemClient('creem_test_fake_key');
         $client->setHttpClient($httpClient);
+
+        return $client;
+    }
+
+    /**
+     * Mock the responses but keep the options the client sets itself, such as its headers.
+     *
+     * @param  array<int, array<string, mixed>>  $sent  Collects every request that goes out.
+     */
+    protected function createClientWithOwnOptions(array $responses, array &$sent): CreemClient
+    {
+        $handlerStack = HandlerStack::create(new MockHandler($responses));
+        $handlerStack->push(Middleware::history($sent));
+
+        $client = new CreemClient('creem_test_fake_key');
+        $client->setHttpClient(new Client(
+            ['handler' => $handlerStack] + $client->getHttpClient()->getConfig()
+        ));
 
         return $client;
     }
@@ -224,5 +244,52 @@ class CreemClientTest extends TestCase
         } catch (CreemRateLimitException $e) {
             $this->assertNull($e->getRetryAfter());
         }
+    }
+
+    #[DataProvider('differentAddresses')]
+    public function test_api_key_is_not_sent_to_a_different_address_on_redirect(string $location): void
+    {
+        $sent = [];
+        $client = $this->createClientWithOwnOptions([
+            new Response(302, ['Location' => $location]),
+            new Response(200, [], json_encode(['id' => 'prod_123'])),
+        ], $sent);
+
+        try {
+            $client->get('v1/products');
+            $this->fail('Expected CreemApiException');
+        } catch (CreemApiException $e) {
+            $this->assertStringContainsString('different address', $e->getMessage());
+            $this->assertStringNotContainsString('hunter2', $e->getMessage());
+            $this->assertEquals(302, $e->getCode());
+        }
+
+        $this->assertCount(1, $sent);
+    }
+
+    public static function differentAddresses(): array
+    {
+        return [
+            'different host' => ['https://example.com/v1/products'],
+            'different subdomain' => ['https://api.creem.io/v1/products'],
+            'different port' => ['https://test-api.creem.io:8443/v1/products'],
+            'without https' => ['http://test-api.creem.io/v1/products'],
+            'with a password in the URL' => ['https://bob:hunter2@example.com/v1/products'],
+        ];
+    }
+
+    public function test_redirect_on_the_same_address_is_followed(): void
+    {
+        $sent = [];
+        $client = $this->createClientWithOwnOptions([
+            new Response(302, ['Location' => '/v1/products/prod_123']),
+            new Response(200, [], json_encode(['id' => 'prod_123'])),
+        ], $sent);
+
+        $result = $client->get('v1/products');
+
+        $this->assertEquals('prod_123', $result['id']);
+        $this->assertCount(2, $sent);
+        $this->assertEquals('creem_test_fake_key', $sent[1]['request']->getHeaderLine('x-api-key'));
     }
 }

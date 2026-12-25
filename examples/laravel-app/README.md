@@ -27,7 +27,10 @@ A comprehensive reference implementation showing how to integrate the `creem/lar
    php artisan creem:webhook-secret
    ```
 
-5. Copy the example files into your Laravel project and register the routes.
+5. Copy the example files into your Laravel project and register the routes. What to do with `app/Providers/EventServiceProvider.php` depends on your `bootstrap/app.php`:
+
+   - **It calls `Application::configure()`** (every new app since Laravel 11): leave the provider out. Laravel finds the listeners in `app/Listeners` automatically, and registering them again makes each one run twice.
+   - **It doesn't** (Laravel 10, and upgraded apps that kept its structure): add the `$listen` entries and their `use` lines to the `EventServiceProvider` your app already has, unless you turned on event discovery there.
 
 ## Architecture Overview
 
@@ -51,7 +54,7 @@ app/
 ├── Models/
 │   └── User.php                  ← Billable trait (11 methods)
 ├── Providers/
-│   └── EventServiceProvider.php  ← All 15 events mapped
+│   └── EventServiceProvider.php  ← All 15 events mapped (Laravel 10 structure only)
 └── routes/
     └── web.php                   ← 22 routes covering every feature
 ```
@@ -124,9 +127,8 @@ php artisan creem:webhook-secret --show          # Display current (masked)
 php artisan creem:webhook-secret --show --plain  # Display full secret
 php artisan creem:webhook-secret --force         # Overwrite existing
 
-# Sync and display products from CREEM
-php artisan creem:sync-products
-php artisan creem:sync-products --limit=50
+# List the products in your CREEM account
+php artisan creem:list-products
 ```
 
 ## Key Patterns Demonstrated
@@ -168,9 +170,8 @@ try {
 ### 3. Convenience Access Events
 
 ```php
-// Instead of listening to 5 separate events, use 2:
-AccessGranted::class => [HandleAccessChange::class],  // grant
-AccessRevoked::class => [HandleAccessChange::class],  // revoke
+// Instead of listening to 5 separate events, handle 2 in one listener (HandleAccessChange):
+public function handle(AccessGranted|AccessRevoked $event): void
 
 // AccessGranted fires on: checkout.completed, subscription.active, subscription.paid
 // AccessRevoked fires on: subscription.canceled, subscription.expired

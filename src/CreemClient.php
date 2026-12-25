@@ -8,6 +8,9 @@ use Creem\Laravel\Exceptions\CreemRateLimitException;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\GuzzleException;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\UriInterface;
 
 class CreemClient
 {
@@ -37,8 +40,36 @@ class CreemClient
                 'Content-Type' => 'application/json',
                 'Accept' => 'application/json',
             ],
+            'allow_redirects' => [
+                'on_redirect' => static::guardRedirect(...),
+            ],
             'timeout' => 30,
         ]);
+    }
+
+    /**
+     * Stop redirects to a different address, because that address would receive the API key.
+     *
+     * Guzzle repeats our headers, including x-api-key, on every redirect it follows.
+     *
+     * @throws CreemApiException
+     */
+    protected static function guardRedirect(RequestInterface $request, ResponseInterface $response, UriInterface $uri): void
+    {
+        $from = $request->getUri();
+
+        if ($uri->getScheme() === $from->getScheme()
+            && $uri->getHost() === $from->getHost()
+            && $uri->getPort() === $from->getPort()) {
+            return;
+        }
+
+        $address = $uri->getScheme().'://'.$uri->withUserInfo('')->getAuthority();
+
+        throw new CreemApiException(
+            "CREEM API redirected to a different address ({$address}), so the request was stopped to protect your API key.",
+            $response->getStatusCode()
+        );
     }
 
     /**
