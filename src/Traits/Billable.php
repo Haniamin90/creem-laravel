@@ -76,7 +76,7 @@ trait Billable
     {
         if (! $this->hasCreemCustomerId()) {
             throw new \RuntimeException(
-                'This model does not have a CREEM customer ID. Complete a checkout first.'
+                'This model does not have a CREEM customer ID. Save it with setCreemCustomerId() when a checkout is completed.'
             );
         }
 
@@ -98,33 +98,64 @@ trait Billable
     }
 
     /**
-     * Get all subscriptions for this customer from CREEM.
+     * Get the subscriptions of this customer from CREEM, newest first.
+     *
+     * CREEM returns 10 per page, unless you set page_size. The list is empty if the
+     * model has no CREEM customer ID.
      *
      * @param  array<string, mixed>  $params  Additional search parameters.
      * @return array<string, mixed>
      */
     public function creemSubscriptions(array $params = []): array
     {
-        if ($this->hasCreemCustomerId()) {
-            $params['customer'] = $this->creem_customer_id;
+        if (! $this->creem_customer_id) {
+            return $this->emptyCreemList();
         }
+
+        $params['customer_id'] = $this->creem_customer_id;
 
         return Creem::searchSubscriptions($params);
     }
 
     /**
-     * Get all transactions for this customer from CREEM.
+     * Get the transactions of this customer from CREEM.
+     *
+     * CREEM returns 10 per page, unless you set page_size. The list is empty if the
+     * model has no CREEM customer ID.
      *
      * @param  array<string, mixed>  $params  Additional search parameters.
      * @return array<string, mixed>
      */
     public function creemTransactions(array $params = []): array
     {
-        if ($this->hasCreemCustomerId()) {
-            $params['customer'] = $this->creem_customer_id;
+        if (! $this->creem_customer_id) {
+            return $this->emptyCreemList();
         }
 
+        $params['customer_id'] = $this->creem_customer_id;
+
         return Creem::searchTransactions($params);
+    }
+
+    /**
+     * An empty search result, for models without a CREEM customer ID.
+     *
+     * Searching without this ID would return the records of every customer.
+     *
+     * @return array<string, mixed>
+     */
+    private function emptyCreemList(): array
+    {
+        return [
+            'items' => [],
+            'pagination' => [
+                'total_records' => 0,
+                'total_pages' => 0,
+                'current_page' => 1,
+                'next_page' => null,
+                'prev_page' => null,
+            ],
+        ];
     }
 
     /**

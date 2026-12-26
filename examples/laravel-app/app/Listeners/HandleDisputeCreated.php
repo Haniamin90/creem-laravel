@@ -2,7 +2,7 @@
 
 namespace App\Listeners;
 
-use App\Models\User;
+use App\Listeners\Concerns\ResolvesCreemUser;
 use Creem\Laravel\Events\DisputeCreated;
 use Illuminate\Support\Facades\Log;
 
@@ -18,29 +18,26 @@ use Illuminate\Support\Facades\Log;
  *
  * Payload includes:
  *   - id: Dispute ID
- *   - transaction_id: The disputed transaction
- *   - amount: Disputed amount
- *   - reason: Dispute reason
- *   - customer_id: The customer
+ *   - transaction: { id, ... } (the disputed transaction)
+ *   - amount: Disputed amount in cents
+ *   - customer: { id, email, ... }
  */
 class HandleDisputeCreated
 {
+    use ResolvesCreemUser;
+
     public function handle(DisputeCreated $event): void
     {
         $data = $event->payload;
 
         Log::warning('CREEM: Dispute created — requires attention', [
             'dispute_id' => $data['id'] ?? null,
-            'transaction_id' => $data['transaction_id'] ?? null,
+            'transaction_id' => $data['transaction']['id'] ?? null,
             'amount' => $data['amount'] ?? null,
-            'reason' => $data['reason'] ?? null,
-            'customer_id' => $data['customer_id'] ?? null,
+            'customer_id' => $data['customer']['id'] ?? null,
         ]);
 
-        $customerId = $data['customer_id'] ?? null;
-        $user = $customerId
-            ? User::where('creem_customer_id', $customerId)->first()
-            : null;
+        $user = $this->resolveUser($data);
 
         if ($user) {
             // Flag the account for manual review

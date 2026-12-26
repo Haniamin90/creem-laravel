@@ -109,7 +109,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/licenses/activate', [LicenseController::class, 'activate'])
         ->name('licenses.activate');
 
-    Route::post('/licenses/validate', [LicenseController::class, 'validate'])
+    Route::post('/licenses/validate', [LicenseController::class, 'validateLicense'])
         ->name('licenses.validate');
 
     Route::post('/licenses/deactivate', [LicenseController::class, 'deactivate'])

@@ -98,7 +98,7 @@ class CreemTest extends TestCase
             ])),
         ]);
 
-        $result = $creem->searchProducts(['limit' => 10]);
+        $result = $creem->searchProducts(['page_size' => 10]);
         $this->assertCount(2, $result['items']);
     }
 
@@ -168,7 +168,7 @@ class CreemTest extends TestCase
             new Response(200, [], json_encode(['id' => 'sub_123', 'units' => 5])),
         ]);
 
-        $result = $creem->updateSubscription('sub_123', ['units' => 5]);
+        $result = $creem->updateSubscription('sub_123', ['items' => [['id' => 'sitem_123', 'units' => 5]]]);
         $this->assertEquals(5, $result['units']);
     }
 
@@ -232,7 +232,7 @@ class CreemTest extends TestCase
             ])),
         ]);
 
-        $result = $creem->searchTransactions(['limit' => 10]);
+        $result = $creem->searchTransactions(['page_size' => 10]);
         $this->assertCount(2, $result['items']);
     }
 
@@ -279,15 +279,18 @@ class CreemTest extends TestCase
             new Response(200, [], json_encode([
                 'id' => 'disc_123',
                 'code' => 'LAUNCH20',
-                'discount_type' => 'percentage',
-                'discount_value' => 20,
+                'type' => 'percentage',
+                'percentage' => 20,
             ])),
         ]);
 
         $result = $creem->createDiscount([
+            'name' => 'Launch Sale',
             'code' => 'LAUNCH20',
-            'discount_type' => 'percentage',
-            'discount_value' => 20,
+            'type' => 'percentage',
+            'percentage' => 20,
+            'duration' => 'once',
+            'applies_to_products' => ['prod_123'],
         ]);
 
         $this->assertEquals('LAUNCH20', $result['code']);
@@ -299,7 +302,7 @@ class CreemTest extends TestCase
             new Response(200, [], json_encode(['id' => 'disc_123', 'code' => 'SAVE10'])),
         ]);
 
-        $result = $creem->getDiscount(['code' => 'SAVE10']);
+        $result = $creem->getDiscount(['discount_code' => 'SAVE10']);
         $this->assertEquals('SAVE10', $result['code']);
     }
 

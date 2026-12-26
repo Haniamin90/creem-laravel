@@ -35,7 +35,7 @@ composer test:coverage
 vendor/bin/phpunit tests/Unit/CreemClientTest.php
 
 # Run a specific test method
-vendor/bin/phpunit --filter=test_it_creates_checkout
+vendor/bin/phpunit --filter=test_create_checkout
 ```
 
 ### Code Style

@@ -296,7 +296,7 @@ class Creem
     /**
      * Retrieve a discount by ID or code.
      *
-     * @param  array<string, mixed>  $params  Query parameters (id or code).
+     * @param  array<string, mixed>  $params  Query parameters (discount_id or discount_code).
      * @return array<string, mixed>
      */
     public function getDiscount(array $params): array

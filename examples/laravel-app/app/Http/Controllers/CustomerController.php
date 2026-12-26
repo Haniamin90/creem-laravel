@@ -47,7 +47,7 @@ class CustomerController extends Controller
      * Demonstrates: Creem::getCustomer()
      *
      * The getCustomer() method accepts either:
-     *   - ['customer_id' => 'cus_...'] — Look up by CREEM customer ID
+     *   - ['customer_id' => 'cust_...'] — Look up by CREEM customer ID
      *   - ['email' => 'user@example.com'] — Look up by email address
      */
     public function show(Request $request)
@@ -65,10 +65,13 @@ class CustomerController extends Controller
 
             return response()->json($customer);
         } catch (CreemApiException $e) {
+            // 400 and 404 are about this request. After any other error, try again later.
+            $status = in_array($e->getCode(), [400, 404], true) ? $e->getCode() : 503;
+
             return response()->json([
                 'error' => $e->getMessage(),
                 'trace_id' => $e->getTraceId(),
-            ], 404);
+            ], $status);
         }
     }
 
@@ -82,7 +85,7 @@ class CustomerController extends Controller
         try {
             $portal = Creem::customerBillingPortal($customerId);
 
-            return redirect($portal['url']);
+            return redirect($portal['customer_portal_link']);
         } catch (CreemApiException $e) {
             return back()->with('error', "Unable to open billing portal: {$e->getMessage()}");
         }

@@ -2,7 +2,7 @@
 
 namespace App\Listeners;
 
-use App\Models\User;
+use App\Listeners\Concerns\ResolvesCreemUser;
 use Creem\Laravel\Events\RefundCreated;
 use Illuminate\Support\Facades\Log;
 
@@ -16,35 +16,34 @@ use Illuminate\Support\Facades\Log;
  *
  * Payload includes:
  *   - id: Refund ID
- *   - transaction_id: The original transaction
- *   - amount: Refund amount in cents
+ *   - transaction: { id, ... } (the original transaction)
+ *   - refund_amount: Refund amount in cents
  *   - reason: Refund reason
- *   - customer_id: The customer
+ *   - customer: { id, email, ... }
  */
 class HandleRefundCreated
 {
+    use ResolvesCreemUser;
+
     public function handle(RefundCreated $event): void
     {
         $data = $event->payload;
 
         Log::info('CREEM: Refund created', [
             'refund_id' => $data['id'] ?? null,
-            'transaction_id' => $data['transaction_id'] ?? null,
-            'amount' => $data['amount'] ?? null,
-            'customer_id' => $data['customer_id'] ?? null,
+            'transaction_id' => $data['transaction']['id'] ?? null,
+            'amount' => $data['refund_amount'] ?? null,
+            'customer_id' => $data['customer']['id'] ?? null,
         ]);
 
         // Find the affected user
-        $customerId = $data['customer_id'] ?? null;
-        $user = $customerId
-            ? User::where('creem_customer_id', $customerId)->first()
-            : null;
+        $user = $this->resolveUser($data);
 
         if ($user) {
             // Revoke access or downgrade for one-time purchases
             // For subscriptions, the subscription events handle access
             //
-            // $order = Order::where('creem_transaction_id', $data['transaction_id'])->first();
+            // $order = Order::where('creem_transaction_id', $data['transaction']['id'])->first();
             // if ($order && $order->type === 'one_time') {
             //     $user->update(['plan' => 'free']);
             // }

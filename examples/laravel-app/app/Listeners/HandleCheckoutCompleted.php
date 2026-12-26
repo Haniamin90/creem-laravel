@@ -2,7 +2,7 @@
 
 namespace App\Listeners;
 
-use App\Models\User;
+use App\Listeners\Concerns\ResolvesCreemUser;
 use Creem\Laravel\Events\CheckoutCompleted;
 use Illuminate\Support\Facades\Log;
 
@@ -26,6 +26,8 @@ use Illuminate\Support\Facades\Log;
  */
 class HandleCheckoutCompleted
 {
+    use ResolvesCreemUser;
+
     public function handle(CheckoutCompleted $event): void
     {
         $data = $event->payload;
@@ -37,7 +39,7 @@ class HandleCheckoutCompleted
         ]);
 
         // ── 1. Find the local user ──────────────────────────────────
-        // The metadata was set during checkout creation. Fall back to email.
+        // This finds no user if another model, such as a Team, made the checkout.
         $user = $this->resolveUser($data);
 
         if (! $user) {
@@ -52,14 +54,7 @@ class HandleCheckoutCompleted
         // ── 2. Store the CREEM customer ID ──────────────────────────
         // This enables the Billable trait methods: creemSubscriptions(),
         // creemTransactions(), billingPortalUrl(), etc.
-        $customerId = $data['customer']['id'] ?? null;
-        if ($customerId && ! $user->hasCreemCustomerId()) {
-            $user->setCreemCustomerId($customerId);
-            Log::info('CREEM: Linked customer to user', [
-                'user_id' => $user->id,
-                'creem_customer_id' => $customerId,
-            ]);
-        }
+        $this->linkCustomer($user, $data);
 
         // ── 3. Grant access based on product ────────────────────────
         // Implement your business logic here. Examples:
@@ -68,38 +63,5 @@ class HandleCheckoutCompleted
         // $user->givePermissionTo('premium-features');
         // $user->subscription()->create([...]);
         // Mail::to($user)->send(new PurchaseConfirmation($data));
-    }
-
-    /**
-     * Resolve the local user from webhook payload.
-     *
-     * Strategy: metadata.model_id → metadata.user_id → customer email
-     */
-    private function resolveUser(array $data): ?User
-    {
-        $metadata = $data['metadata'] ?? [];
-
-        // The Billable trait sets model_type and model_id automatically
-        if (isset($metadata['model_id'])) {
-            $modelClass = $metadata['model_type'] ?? User::class;
-            if ($user = $modelClass::find($metadata['model_id'])) {
-                return $user;
-            }
-        }
-
-        // Legacy: check for user_id in metadata
-        if (isset($metadata['user_id'])) {
-            if ($user = User::find($metadata['user_id'])) {
-                return $user;
-            }
-        }
-
-        // Fallback: match by email
-        $email = $data['customer']['email'] ?? null;
-        if ($email) {
-            return User::where('email', $email)->first();
-        }
-
-        return null;
     }
 }

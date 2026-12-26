@@ -3,16 +3,16 @@
 namespace Creem\Laravel\Http\Middleware;
 
 use Closure;
-use Creem\Laravel\Exceptions\WebhookVerificationException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class VerifyCreemWebhook
 {
     /**
      * Verify the CREEM webhook signature.
      *
-     * @throws WebhookVerificationException
+     * @throws HttpException With status 403 if the check fails.
      */
     public function handle(Request $request, Closure $next): Response
     {

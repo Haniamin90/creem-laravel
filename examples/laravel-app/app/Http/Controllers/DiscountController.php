@@ -20,7 +20,7 @@ class DiscountController extends Controller
      *
      * Demonstrates: Creem::createDiscount()
      *
-     * @see https://docs.creem.io/api#create-a-discount
+     * @see https://docs.creem.io/api-reference/endpoint/create-discount-code
      */
     public function store(Request $request)
     {
@@ -28,10 +28,11 @@ class DiscountController extends Controller
             'name' => 'required|string|max:255',
             'type' => 'required|in:percentage,fixed',
             'percentage' => 'required_if:type,percentage|nullable|numeric|min:1|max:100',
-            'amount' => 'required_if:type,fixed|nullable|integer|min:1',
+            'amount' => 'required_if:type,fixed|nullable|integer|min:1', // In cents
+            'currency' => 'required_if:type,fixed|nullable|string|size:3',
             'duration' => 'required|in:once,forever,repeating',
             'duration_in_months' => 'required_if:duration,repeating|nullable|integer|min:1',
-            'applies_to_products' => 'nullable|array',
+            'applies_to_products' => 'required|array|min:1',
             'applies_to_products.*' => 'string',
             'max_redemptions' => 'nullable|integer|min:1',
         ]);
@@ -40,12 +41,13 @@ class DiscountController extends Controller
             $params = array_filter([
                 'name' => $request->name,
                 'type' => $request->type,
-                'percentage' => $request->percentage,
-                'amount' => $request->amount,
+                'percentage' => (float) $request->percentage,
+                'amount' => (int) $request->amount,
+                'currency' => strtoupper((string) $request->currency),
                 'duration' => $request->duration,
-                'duration_in_months' => $request->duration_in_months,
+                'duration_in_months' => (int) $request->duration_in_months,
                 'applies_to_products' => $request->applies_to_products,
-                'max_redemptions' => $request->max_redemptions,
+                'max_redemptions' => (int) $request->max_redemptions,
             ]);
 
             $discount = Creem::createDiscount($params);
@@ -76,10 +78,13 @@ class DiscountController extends Controller
 
             return response()->json($discount);
         } catch (CreemApiException $e) {
+            // 400 and 404 are about this request. After any other error, try again later.
+            $status = in_array($e->getCode(), [400, 404], true) ? $e->getCode() : 503;
+
             return response()->json([
                 'error' => $e->getMessage(),
                 'trace_id' => $e->getTraceId(),
-            ], 404);
+            ], $status);
         }
     }
 

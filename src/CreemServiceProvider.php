@@ -5,6 +5,7 @@ namespace Creem\Laravel;
 use Creem\Laravel\Commands\SyncProductsCommand;
 use Creem\Laravel\Commands\WebhookSecretCommand;
 use Creem\Laravel\Http\Middleware\VerifyCreemWebhook;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
@@ -58,17 +59,17 @@ class CreemServiceProvider extends ServiceProvider
     /**
      * Register the webhook route.
      *
-     * Uses the 'api' middleware group to avoid CSRF verification,
-     * and adds rate limiting to prevent abuse.
+     * It uses no middleware group or alias, because the app may have removed or changed
+     * them. CSRF verification only runs in the 'web' group. The signature check comes
+     * before the rate limit, so that forged requests can't use up the limit for real ones.
      */
     protected function registerRoutes(): void
     {
-        Route::middleware('api')
-            ->post(
-                config('creem.webhook_path', 'creem/webhook'),
-                [Http\Controllers\WebhookController::class, 'handle']
-            )
-            ->middleware([VerifyCreemWebhook::class, 'throttle:120,1'])
+        Route::post(
+            config('creem.webhook_path', 'creem/webhook'),
+            [Http\Controllers\WebhookController::class, 'handle']
+        )
+            ->middleware([VerifyCreemWebhook::class, ThrottleRequests::class.':120,1,creem-webhook'])
             ->name('creem.webhook');
     }
 

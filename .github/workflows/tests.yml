@@ -11,25 +11,29 @@ jobs:
     runs-on: ubuntu-latest
 
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         php: [8.1, 8.2, 8.3, 8.4]
         laravel: [10.*, 11.*, 12.*, 13.*]
         include:
           - laravel: 10.*
-            testbench: 8.*
+            testbench: ^8.38 # Keeps Guzzle on 7, the only version Laravel 10 supports
+            eol: true
           - laravel: 11.*
             testbench: 9.*
+            eol: true
           - laravel: 12.*
             testbench: 10.*
           - laravel: 13.*
-            testbench: 11.x-dev
+            testbench: 11.*
         exclude:
           - php: 8.1
             laravel: 12.*
           - php: 8.1
             laravel: 11.*
           - php: 8.1
+            laravel: 13.*
+          - php: 8.2
             laravel: 13.*
 
     name: PHP ${{ matrix.php }} — Laravel ${{ matrix.laravel }}
@@ -42,8 +46,14 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: dom, curl, libxml, mbstring, zip, bcmath, sqlite3
+          extensions: dom, curl, libxml, mbstring, zip, bcmath, sqlite3, pdo_sqlite
           coverage: none
+
+      # Every Laravel 10 and 11 release has security advisories that will not be fixed, so
+      # Composer refuses to install them. Allow it in these jobs to keep testing support.
+      - name: Allow end-of-life Laravel versions
+        if: matrix.eol
+        run: composer config policy.advisories.block false
 
       - name: Install dependencies
         run: |

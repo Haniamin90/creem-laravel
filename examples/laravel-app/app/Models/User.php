@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Creem\Laravel\Traits\Billable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -22,7 +23,7 @@ use Illuminate\Notifications\Notifiable;
  *     Auto-adds metadata: model_type, model_id, creem_customer_id
  *
  * Billing Portal:
- *   $user->billingPortalUrl()  → array (with 'url' key)
+ *   $user->billingPortalUrl()  → array (with 'customer_portal_link' key)
  *     Requires creem_customer_id to be set
  *
  * Customer Data:
@@ -44,7 +45,7 @@ use Illuminate\Notifications\Notifiable;
  */
 class User extends Authenticatable
 {
-    use Billable, Notifiable;
+    use Billable, HasFactory, Notifiable;
 
     protected $fillable = [
         'name',
@@ -58,11 +59,10 @@ class User extends Authenticatable
         'remember_token',
     ];
 
-    protected function casts(): array
-    {
-        return [
-            'email_verified_at' => 'datetime',
-            'password' => 'hashed',
-        ];
-    }
+    // Keep this a property. Laravel 10 ignores the casts() method, so passwords
+    // would be stored as plain text there.
+    protected $casts = [
+        'email_verified_at' => 'datetime',
+        'password' => 'hashed',
+    ];
 }

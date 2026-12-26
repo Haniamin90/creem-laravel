@@ -14,9 +14,9 @@ The official Laravel package for [CREEM](https://creem.io) — accept payments g
 - **Webhook handling** — Automatic signature verification with typed Laravel events
 - **Billable trait** — Add checkout, subscription, and billing portal to any Eloquent model
 - **Artisan commands** — `creem:webhook-secret`, `creem:list-products`
-- **Full API coverage** — Products, Checkouts, Subscriptions, Customers, Transactions, Licenses, Discounts
+- **API coverage** — Products, Checkouts, Subscriptions, Customers, Transactions, Licenses, Discounts
 - **Auto sandbox detection** — Automatically routes to sandbox API when using test keys
-- **Laravel 10, 11, 12 & 13** support with PHP 8.1+
+- **Laravel 10, 11, 12 & 13** support with PHP 8.1+ (8.3+ for Laravel 13)
 
 ## Installation
 
@@ -73,6 +73,26 @@ php artisan vendor:publish --tag=creem-migrations
 php artisan migrate
 ```
 
+<details>
+<summary><strong>SQL Server only:</strong> change the migration before you run it</summary>
+
+SQL Server allows only one `NULL` in a unique index. As soon as two users have no CREEM customer yet, the migration or the next sign-up fails. In the published migration, replace `up()` with this code and leave `down()` as it is. If you use a table prefix, add it to both names in the `CREATE UNIQUE INDEX` line that start with `users`.
+
+```php
+use Illuminate\Support\Facades\DB; // at the top of the file
+
+public function up(): void
+{
+    Schema::table('users', function (Blueprint $table) {
+        $table->string('creem_customer_id')->nullable();
+    });
+
+    DB::statement('CREATE UNIQUE INDEX [users_creem_customer_id_unique] ON [users] ([creem_customer_id]) WHERE [creem_customer_id] IS NOT NULL');
+}
+```
+
+</details>
+
 Now you can use billing methods directly on your User model:
 
 ```php
@@ -81,15 +101,17 @@ $checkout = $user->checkout('prod_abc123', [
     'success_url' => route('checkout.success'),
 ]);
 
-// Get billing portal URL
-$portal = $user->billingPortalUrl();
+// Get a link to the billing portal
+$url = $user->billingPortalUrl()['customer_portal_link'];
 
-// Get all subscriptions
+// Get the user's subscriptions, newest first (10 per page)
 $subscriptions = $user->creemSubscriptions();
 
 // Cancel a subscription
 $user->cancelSubscription('sub_xyz', 'scheduled');
 ```
+
+`creemSubscriptions()`, `creemTransactions()` and `billingPortalUrl()` need the user's CREEM customer ID, and the package doesn't save it for you. When the [`CheckoutCompleted` event](#listening-to-events) fires, call `$user->setCreemCustomerId($event->payload['customer']['id'])`. [`ResolvesCreemUser`](examples/laravel-app/app/Listeners/Concerns/ResolvesCreemUser.php) in the example app shows how to find the user, and when it is safe to save the ID. Until then, the two lists are empty and `billingPortalUrl()` throws a `RuntimeException`.
 
 ## API Reference
 
@@ -115,6 +137,7 @@ Creem::getCheckout('chk_abc123');
 // Create a product (price in cents)
 Creem::createProduct([
     'name' => 'Pro Plan',
+    'description' => 'Unlimited projects and priority support',
     'price' => 2999, // $29.99
     'currency' => 'USD',
     'billing_type' => 'recurring', // or 'onetime'
@@ -126,21 +149,21 @@ Creem::createProduct([
 Creem::getProduct('prod_123');
 
 // Search products
-Creem::searchProducts(['limit' => 10]);
+Creem::searchProducts(['page_size' => 10]);
 ```
 
 ### Customers
 
 ```php
 // Get customer by ID or email
-Creem::getCustomer(['id' => 'cus_123']);
+Creem::getCustomer(['customer_id' => 'cust_123']);
 Creem::getCustomer(['email' => 'user@example.com']);
 
 // List all customers
-Creem::listCustomers(['limit' => 50]);
+Creem::listCustomers(['page_size' => 50]);
 
 // Generate billing portal link
-Creem::customerBillingPortal('cus_123');
+Creem::customerBillingPortal('cust_123');
 ```
 
 ### Subscriptions
@@ -152,8 +175,11 @@ Creem::getSubscription('sub_123');
 // Search subscriptions
 Creem::searchSubscriptions(['status' => 'active']);
 
-// Update (seats, units, add-ons)
-Creem::updateSubscription('sub_123', ['units' => 5]);
+// Change the number of seats
+$item = Creem::getSubscription('sub_123')['items'][0];
+Creem::updateSubscription('sub_123', [
+    'items' => [['id' => $item['id'], 'price_id' => $item['price_id'], 'units' => 5]],
+]);
 
 // Upgrade to different product
 Creem::upgradeSubscription('sub_123', 'prod_pro');
@@ -172,8 +198,8 @@ Creem::resumeSubscription('sub_123');
 ```php
 Creem::getTransaction('txn_123');
 Creem::searchTransactions([
-    'customer' => 'cus_123',
-    'limit' => 20,
+    'customer_id' => 'cust_123',
+    'page_size' => 20,
 ]);
 ```
 
@@ -182,10 +208,14 @@ Creem::searchTransactions([
 ```php
 // Activate a license on a device
 $result = Creem::activateLicense('ABCD-1234-EFGH', 'MacBook Pro');
-$instanceId = $result['instance_id'];
+$instanceId = $result['instance']['id'];
 
-// Validate a license
-Creem::validateLicense('ABCD-1234-EFGH', $instanceId);
+// Validate a license. CREEM also answers for expired and disabled keys, and for keys
+// of your other products, so check all three
+$license = Creem::validateLicense('ABCD-1234-EFGH', $instanceId);
+$valid = $license['product_id'] === 'prod_123'
+    && $license['status'] === 'active'
+    && $license['instance']['status'] === 'active';
 
 // Deactivate
 Creem::deactivateLicense('ABCD-1234-EFGH', $instanceId);
@@ -206,7 +236,7 @@ Creem::createDiscount([
 ]);
 
 // Get a discount
-Creem::getDiscount(['code' => 'LAUNCH20']);
+Creem::getDiscount(['discount_code' => 'LAUNCH20']);
 
 // Delete a discount
 Creem::deleteDiscount('disc_123');
@@ -218,41 +248,23 @@ CREEM webhooks are handled automatically. The package registers a POST route at 
 
 ### Setup
 
-1. Set your webhook secret in `.env`:
-   ```env
-   CREEM_WEBHOOK_SECRET=your_webhook_secret
-   ```
-
-2. Register your webhook URL in the [CREEM dashboard](https://creem.io) under **Developers > Webhook**:
+1. Register your webhook URL in the [CREEM dashboard](https://creem.io) under **Developers > Webhook**:
    ```
    https://yourapp.com/creem/webhook
    ```
 
+2. Open the new webhook there, copy its signing secret and set it in `.env`:
+   ```env
+   CREEM_WEBHOOK_SECRET=your_webhook_secret
+   ```
+
 ### Listening to Events
 
-Register listeners in your `EventServiceProvider` or use Laravel's event discovery:
+Create a listener in `app/Listeners` and type-hint the event in its `handle` method:
 
 ```php
-use Creem\Laravel\Events\CheckoutCompleted;
-use Creem\Laravel\Events\SubscriptionActive;
-use Creem\Laravel\Events\SubscriptionCanceled;
+namespace App\Listeners;
 
-class EventServiceProvider extends ServiceProvider
-{
-    protected $listen = [
-        CheckoutCompleted::class => [
-            GrantAccessListener::class,
-        ],
-        SubscriptionCanceled::class => [
-            RevokeAccessListener::class,
-        ],
-    ];
-}
-```
-
-Create a listener:
-
-```php
 use Creem\Laravel\Events\CheckoutCompleted;
 
 class GrantAccessListener
@@ -264,6 +276,25 @@ class GrantAccessListener
         // Grant access based on checkout data
         // $data contains customer, product, and transaction info
     }
+}
+```
+
+Whether you also have to register it depends on your `bootstrap/app.php`:
+
+- **It calls `Application::configure()`** (every new app since Laravel 11): no. Laravel finds the listeners in `app/Listeners` automatically. If you register one as well, it runs twice for every webhook.
+- **It doesn't** (Laravel 10, and upgraded apps that kept its structure): yes, unless you turned on event discovery. Add each listener to the `$listen` array in `app/Providers/EventServiceProvider.php`, under every event it handles:
+
+```php
+use App\Listeners\GrantAccessListener;
+use Creem\Laravel\Events\CheckoutCompleted;
+
+class EventServiceProvider extends ServiceProvider
+{
+    protected $listen = [
+        CheckoutCompleted::class => [
+            GrantAccessListener::class,
+        ],
+    ];
 }
 ```
 
@@ -289,6 +320,8 @@ class GrantAccessListener
 The package also dispatches `AccessGranted` and `AccessRevoked` events for simplified access management (inspired by the CREEM TypeScript SDK's `onGrantAccess`/`onRevokeAccess` pattern):
 
 ```php
+namespace App\Listeners;
+
 use Creem\Laravel\Events\AccessGranted;
 use Creem\Laravel\Events\AccessRevoked;
 
@@ -297,15 +330,16 @@ use Creem\Laravel\Events\AccessRevoked;
 
 class ManageUserAccess
 {
-    public function handleGrant(AccessGranted $event): void
+    public function handle(AccessGranted|AccessRevoked $event): void
     {
         // $event->reason — the original event type (e.g., 'checkout.completed')
         // $event->payload — the webhook object data
-    }
 
-    public function handleRevoke(AccessRevoked $event): void
-    {
-        // Revoke the user's access
+        if ($event instanceof AccessGranted) {
+            // Give the user access
+        } else {
+            // Revoke the user's access
+        }
     }
 }
 ```
@@ -313,6 +347,8 @@ class ManageUserAccess
 You can also listen to the generic `CreemWebhookReceived` event to catch all webhook types:
 
 ```php
+namespace App\Listeners;
+
 use Creem\Laravel\Events\CreemWebhookReceived;
 
 class LogAllWebhooks
@@ -324,15 +360,18 @@ class LogAllWebhooks
 }
 ```
 
+It also fires for webhook types that have no event class of their own, such as `subscription.unpaid` or `credits.granted`.
+
 ## Artisan Commands
 
 ### Generate Webhook Secret
 
 ```bash
-# Generate a new webhook secret and add it to .env
+# Generate a random secret and add it to .env, for webhooks that you sign yourself, for example
+# in tests. CREEM's own webhooks need the signing secret from the CREEM dashboard
 php artisan creem:webhook-secret
 
-# Show the current webhook secret
+# Show the current webhook secret (shortened, add --plain to see all of it)
 php artisan creem:webhook-secret --show
 
 # Force overwrite an existing secret
@@ -401,7 +440,7 @@ A fully functional Docker-based demo app is included in [`examples/demo/`](examp
 ```bash
 cd examples/demo
 cp .env.example .env
-# Add your CREEM API key and webhook secret to .env
+# Add an APP_KEY (step 2 of the demo README shows how to make one) and your CREEM API key to .env
 docker compose up -d --build
 # Visit http://localhost:8000
 ```
@@ -426,13 +465,14 @@ Or run directly:
 vendor/bin/phpunit
 ```
 
-The package ships with 78 tests covering:
+The tests cover:
 - API client HTTP handling & error responses
 - All 24 Facade methods (checkout, products, subscriptions, discounts, etc.)
 - Webhook signature verification
-- Event dispatching for all 12 webhook types + AccessGranted/AccessRevoked
+- Event dispatching for the 12 webhook types with their own event class + AccessGranted/AccessRevoked
 - Service provider bindings & configuration
 - Artisan command registration & behavior
+- Running and rolling back the migration
 
 ## Package Structure
 
@@ -484,9 +524,9 @@ creem-laravel/
 
 ## Requirements
 
-- PHP 8.1+
-- Laravel 10, 11, or 12
-- Guzzle HTTP 7.0+
+- PHP 8.1+ (8.2+ for Laravel 11 and 12, 8.3+ for Laravel 13)
+- Laravel 10, 11, 12, or 13
+- Guzzle HTTP 7 (or 8 with Laravel 13)
 
 ## License
 
@@ -496,7 +536,7 @@ MIT License. See [LICENSE](LICENSE) for details.
 
 - [CREEM Documentation](https://docs.creem.io)
 - [CREEM Dashboard](https://creem.io)
-- [API Reference](https://docs.creem.io/api-reference)
+- [API Reference](https://docs.creem.io/api-reference/introduction)
 
 ## Author
 
